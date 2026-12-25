@@ -5,7 +5,7 @@
 # <svod-rulebook> block; Claude Code adds a SessionStart hook's stdout to the session context.
 # It is an index, not the notes: one line per rule, at most 40 lines and 6,000 characters, so
 # every session pays a small fixed cost. The model reads a note when a rule applies. It also says
-# how many memories are waiting for a person to approve them in the Svod app.
+# how many memories are waiting for a person to approve them in the Svod app, and how many rules did not fit.
 #
 # Environment:
 #   SVOD_ENGINE_URL    engine base URL (default http://127.0.0.1:7619)
@@ -23,9 +23,22 @@ MAX_CHARS=6000
 command -v jq  >/dev/null 2>&1 || exit 0
 command -v curl >/dev/null 2>&1 || exit 0
 
-cat >/dev/null 2>&1 || true   # the hook payload is not needed
+# The working folder's name, so the engine lists this project's rules first (engine 1.39.0; older
+# ones ignore the parameter). In a git worktree it is the main checkout's name.
+cwd="$(jq -r '.cwd // empty' 2>/dev/null || true)"
+project=""
+if [ -n "$cwd" ] && [ -d "$cwd" ]; then
+  common="$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  case "$common" in
+    */.git) project="$(basename "${common%/.git}")" ;;
+    *) project="$(basename "$cwd")" ;;
+  esac
+fi
 
 query="types=policy,preference&limit=$MAX_LINES"
+if [ -n "$project" ]; then
+  query="$query&project=$(jq -rn --arg v "$project" '$v|@uri' 2>/dev/null || true)"
+fi
 if [ -n "${SVOD_VAULT:-}" ]; then
   query="$query&vault=$(jq -rn --arg v "$SVOD_VAULT" '$v|@uri' 2>/dev/null || true)"
 fi
@@ -65,16 +78,19 @@ printf '%s' "$body" | jq -r --argjson maxLines "$MAX_LINES" --argjson maxChars "
       | "- [\(.type // "memory" | clean)] \(.title // "" | clean | cut(200))"
         + (if ((.summary // "") | clean) != "" then " — \(.summary | clean | cut(300))" else "" end)
         + " (\(.path // "" | clean | cut(300)))" ] as $lines
+  | ((.total // 0) | if type == "number" then floor else 0 end) as $total
   | if ($lines | length) == 0 and $waiting == 0 then empty else
       "<svod-rulebook>" as $open
       | "Svod rule book: confirmed policies and preferences from the vault. Each line is an index entry; read the note (Svod MCP `read`) when it applies." as $intro
       | (if $waiting > 0 then "\($waiting) memories await review in the Svod app." else null end) as $notice
       | "</svod-rulebook>" as $close
-      | ([$open, $intro, $notice, $close] | map(select(. != null) | length + 1) | add) as $fixed
+      # 100 characters are kept free for the line about rules that did not fit.
+      | (([$open, $intro, $notice, $close] | map(select(. != null) | length + 1) | add) + (if $total > 0 then 100 else 0 end)) as $fixed
       | (reduce $lines[] as $l ({used: $fixed, out: []};
           if .used + ($l | length) + 1 <= $maxChars then {used: (.used + ($l | length) + 1), out: (.out + [$l])} else . end)
         | .out) as $kept
-      | ([$open, $intro] + $kept + (if $notice then [$notice] else [] end) + [$close]) | join("\n")
+      | (if $total > ($kept | length) then ["\($total - ($kept | length)) more rules are not shown; find them with Svod MCP `search` (type=policy)."] else [] end) as $more
+      | ([$open, $intro] + $kept + $more + (if $notice then [$notice] else [] end) + [$close]) | join("\n")
     end
 ' 2>/dev/null || true
 exit 0
