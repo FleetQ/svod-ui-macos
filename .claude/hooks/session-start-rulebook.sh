@@ -89,7 +89,7 @@ printf '%s' "$body" | jq -r --argjson maxLines "$MAX_LINES" --argjson maxChars "
       | (reduce $lines[] as $l ({used: $fixed, out: []};
           if .used + ($l | length) + 1 <= $maxChars then {used: (.used + ($l | length) + 1), out: (.out + [$l])} else . end)
         | .out) as $kept
-      | (if $total > ($kept | length) then ["\($total - ($kept | length)) more rules are not shown; find them with Svod MCP `search` (type=policy)."] else [] end) as $more
+      | (if $total > ($kept | length) then ["\($total - ($kept | length)) more rules are not shown; find them with Svod MCP `search` (type=policy or preference)."] else [] end) as $more
       | ([$open, $intro] + $kept + $more + (if $notice then [$notice] else [] end) + [$close]) | join("\n")
     end
 ' 2>/dev/null || true

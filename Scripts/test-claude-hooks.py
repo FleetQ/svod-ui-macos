@@ -229,7 +229,7 @@ class RulebookTests(unittest.TestCase):
         out = self.rulebook()
         shown = len([l for l in out.splitlines() if l.startswith("- [")])
         self.assertLessEqual(len(out), 6000)
-        self.assertIn(f"{135 - shown} more rules are not shown; find them with Svod MCP `search` (type=policy).", out.splitlines())
+        self.assertIn(f"{135 - shown} more rules are not shown; find them with Svod MCP `search` (type=policy or preference).", out.splitlines())
         self.engine.body = {"awaitingReview": 0, "total": 1, "items": [self.item(1)]}
         self.assertNotIn("more rules", self.rulebook())
 
