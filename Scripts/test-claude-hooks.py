@@ -177,9 +177,9 @@ class RulebookTests(unittest.TestCase):
     def tearDown(self):
         self.engine.close()
 
-    def rulebook(self, env=None):
+    def rulebook(self, env=None, cwd=None):
         started = time.monotonic()
-        r = run(RULEBOOK, json.dumps({"hook_event_name": "SessionStart", "source": "startup"}),
+        r = run(RULEBOOK, json.dumps({"hook_event_name": "SessionStart", "source": "startup", **({"cwd": str(cwd)} if cwd else {})}),
                 {"SVOD_ENGINE_URL": self.engine.url, **(env or {})})
         self.elapsed = time.monotonic() - started
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -205,6 +205,33 @@ class RulebookTests(unittest.TestCase):
         self.assertIn("types=policy,preference", path)
         self.assertIn("vault=%D0%BB%D0%B8%D1%87%D0%BD%D0%BE%20vault", path)
         self.assertNotIn("Authorization", self.engine.requests[0]["headers"])
+
+    def test_project_is_the_folder_or_the_main_checkout_of_a_worktree(self):
+        self.engine.body = {"awaitingReview": 0, "items": [self.item(1)]}
+        plain = self.tmp / "моят проект"
+        plain.mkdir()
+        repo = self.tmp / "svod-engine"
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, env=BASE_ENV)
+        subprocess.run([*git, "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "x"], check=True, env=BASE_ENV)
+        tree = self.tmp / "wt-1"
+        subprocess.run([*git, "-C", str(repo), "worktree", "add", "-q", str(tree)], check=True, env=BASE_ENV)
+        want = [(plain, "%D0%BC%D0%BE%D1%8F%D1%82%20%D0%BF%D1%80%D0%BE%D0%B5%D0%BA%D1%82"), (repo, "svod-engine"), (tree, "svod-engine")]
+        for cwd, name in want:
+            self.rulebook(cwd=cwd)
+            self.assertTrue(self.engine.requests[-1]["path"].endswith(f"&project={name}"), self.engine.requests[-1]["path"])
+        self.rulebook()
+        self.assertNotIn("project=", self.engine.requests[-1]["path"])
+
+    def test_rules_that_did_not_fit_are_counted(self):
+        self.engine.body = {"awaitingReview": 2, "total": 135,
+                            "items": [self.item(i, summary="x" * 160, title="T" * 150) for i in range(40)]}
+        out = self.rulebook()
+        shown = len([l for l in out.splitlines() if l.startswith("- [")])
+        self.assertLessEqual(len(out), 6000)
+        self.assertIn(f"{135 - shown} more rules are not shown; find them with Svod MCP `search` (type=policy or preference).", out.splitlines())
+        self.engine.body = {"awaitingReview": 0, "total": 1, "items": [self.item(1)]}
+        self.assertNotIn("more rules", self.rulebook())
 
     def test_bearer_key_from_file(self):
         key = self.tmp / "key"
