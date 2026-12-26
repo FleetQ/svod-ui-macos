@@ -70,11 +70,13 @@ if [ "$COUNT" = "0" ]; then
   exit 0
 fi
 
-/usr/bin/python3 - "$SESSIONS" "$WORK" "$ENGINE" "$VAULT_ID" <<'PY' >>"$LOG" 2>&1
+/usr/bin/python3 - "$SESSIONS" "$WORK" "$ENGINE" "$VAULT_ID" "$PROJECT_DIR/Scripts" <<'PY' >>"$LOG" 2>&1
 import json, subprocess, sys, os, urllib.parse
 sessions, work, engine, vault = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+sys.path.insert(0, sys.argv[5])
+from svod_private import is_private_note, strip_private
 os.makedirs(os.path.join(work, "sessions"), exist_ok=True)
-kept = []
+kept, private = [], 0
 for s in json.load(open(sessions)):
     path = s["path"]
     url = f"{engine}/api/v1/file?vault={vault}&path=" + urllib.parse.quote(path, safe="")
@@ -85,13 +87,21 @@ for s in json.load(open(sessions)):
         body = json.loads(out.stdout).get("content", "")
     except Exception:
         continue
+    # The distilled notes are searchable, so a private session must not reach the model.
+    if is_private_note(body):
+        private += 1
+        continue
     name = path.replace("/", "_")
     with open(os.path.join(work, "sessions", name), "w") as f:
-        f.write(body)
+        f.write(strip_private(body))
     kept.append({"path": path, "file": name, "project": s.get("project"), "bytes": s.get("bytes")})
 json.dump(kept, open(os.path.join(work, "batch.json"), "w"), indent=1)
-print(f"fetched {len(kept)} session bodies")
+print(f"fetched {len(kept)} session bodies, skipped {private} private")
 PY
+if [ -z "$(ls -A "$WORK/sessions" 2>/dev/null)" ]; then
+  log "no session bodies to distil; done"
+  exit 0
+fi
 
 # 3. Distil. The agent sees only local paths; it writes notes into the vault directly (the engine's
 #    watcher commits them) and leaves a manifest behind for step 4.
