@@ -10,6 +10,12 @@ FRONTMATTER = re.compile(r"\A\ufeff?---\r?\n.*?\r?\n---\r?\n?", re.DOTALL)
 # `key: value` with a plain key and a value that cannot itself hold a mapping, a tag, an anchor or a block.
 _PLAIN = re.compile(r"([A-Za-z_][\w-]*):(?:[ \t]+(?![ \t{\[&*!|>?]).*|[ \t]*)", re.ASCII)
 _FALSE = re.compile(r"""["']?private["']?[ \t]*:[ \t]+["']?(?:false|no|off|0)["']?[ \t]*""", re.IGNORECASE)
+_SPAN = re.compile(r"<private>(?:.*?</private>|.*)", re.IGNORECASE | re.DOTALL)
+
+
+def strip_private(text):
+    """Same rule as the engine's MarkdownChunker.stripPrivateSpans: an unclosed tag drops the rest."""
+    return _SPAN.sub("", text)
 
 
 def _folded(text):

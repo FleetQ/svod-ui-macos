@@ -38,7 +38,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from svod_private import FRONTMATTER, is_private_note  # noqa: E402
+from svod_private import FRONTMATTER, is_private_note, strip_private  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PROMPT_FILE = ROOT / ".claude/hooks/project-narrative-prompt.md"
@@ -58,7 +58,6 @@ _RUSSIAN_ONLY = re.compile(r"[ыэёЫЭЁ]")
 # private content — that was stripped before the model saw anything. Left as a tag, an unclosed
 # `<private>` would make the engine hide the rest of the note from search, so it is rewritten.
 _PRIVATE_TAG = re.compile(r"<(/?)private\s*>", re.IGNORECASE)
-_PRIVATE = re.compile(r"<private>(?:.*?</private>|.*)", re.IGNORECASE | re.DOTALL)
 
 
 # ---------------------------------------------------------------- pure helpers (tested directly)
@@ -68,11 +67,6 @@ def slug(project):
     leading/trailing '-' trimmed, at most 40 characters."""
     s = "".join(c if c.isalnum() else "-" for c in (project or "").lower()).strip("-")[:40]
     return s or "none"
-
-
-def strip_private(text):
-    """Same rule as the engine's MarkdownChunker.stripPrivateSpans: an unclosed tag drops the rest."""
-    return _PRIVATE.sub("", text)
 
 
 def split_frontmatter(text):
