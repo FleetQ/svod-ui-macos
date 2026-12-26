@@ -37,6 +37,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from svod_private import FRONTMATTER, is_private_note  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 PROMPT_FILE = ROOT / ".claude/hooks/project-narrative-prompt.md"
 
@@ -56,7 +59,6 @@ _RUSSIAN_ONLY = re.compile(r"[ыэёЫЭЁ]")
 # `<private>` would make the engine hide the rest of the note from search, so it is rewritten.
 _PRIVATE_TAG = re.compile(r"<(/?)private\s*>", re.IGNORECASE)
 _PRIVATE = re.compile(r"<private>(?:.*?</private>|.*)", re.IGNORECASE | re.DOTALL)
-_FRONTMATTER = re.compile(r"\A---\n.*?\n---\n?", re.DOTALL)
 
 
 # ---------------------------------------------------------------- pure helpers (tested directly)
@@ -75,7 +77,7 @@ def strip_private(text):
 
 def split_frontmatter(text):
     """(frontmatter dict of simple `key: value` lines, body). Enough for the notes this job reads/writes."""
-    m = _FRONTMATTER.match(text)
+    m = FRONTMATTER.match(text)
     if not m:
         return {}, text
     fm = {}
@@ -100,11 +102,6 @@ def canonical_projects(labels):
         matches = [r for r in remote if r.rsplit("/", 1)[-1].lower() == label.lower()]
         out[label] = matches[0] if len(matches) == 1 else label
     return out
-
-
-def is_private_note(fm):
-    """`private: true` in the frontmatter — the engine's MarkdownChunker.isPrivate truth values."""
-    return str(fm.get("private", "")).strip().lower() in ("true", "yes", "1", "on")
 
 
 def is_job_run(body):
@@ -333,8 +330,8 @@ def run(env, log):
                 st, text, _ = engine.read(m["path"])
                 if st != 200:
                     continue
-                fm, body = split_frontmatter(text)
-                if is_private_note(fm) or is_job_run(body):
+                _, body = split_frontmatter(text)
+                if is_private_note(text) or is_job_run(body):
                     continue
                 yield m, strip_private(body)
 

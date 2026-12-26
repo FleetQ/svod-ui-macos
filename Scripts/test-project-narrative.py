@@ -308,6 +308,16 @@ class NarrativeJobTest(unittest.TestCase):
         self.run_job()
         self.assertNotIn("WHOLE-NOTE-SECRET", self.calls()[0]["prompt"])
 
+    def test_a_private_key_in_another_letter_case_is_skipped_too(self):
+        self.seed(n=2)
+        path = "messy/sessions/1790000000500-svod-ui-macos-privsess.md"
+        self.engine.files[path] = ("---\ntype: session\nproject: svod-ui-macos\nPrivate: true\nendedAt: 1790000000500\n---\n"
+                                   "user: WHOLE-NOTE-SECRET", "p1")
+        self.engine.sessions.append({"path": path, "project": "svod-ui-macos", "sessionId": "privsess",
+                                     "startedAt": 1790000000000, "endedAt": 1790000000500, "bytes": 30, "distilled": False})
+        self.run_job()
+        self.assertNotIn("WHOLE-NOTE-SECRET", self.calls()[0]["prompt"])
+
     def test_private_text_never_reaches_the_model(self):
         self.engine.add_session("p", "a1", 1_790_000_000_000, "public <private>TOKEN-123</private> text")
         self.engine.add_session("p", "a2", 1_790_000_000_000 + DAY, "more <private>left open TOKEN-456")

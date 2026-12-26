@@ -12,3 +12,6 @@ tooling/webeditor/package-lock.json
 
 # recall distiller scratch (created + removed per run)
 .recall-work.*
+
+# Python jobs in Scripts/
+__pycache__/
